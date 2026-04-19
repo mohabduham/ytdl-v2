@@ -2,7 +2,7 @@ import os
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 
-from models.schemas import DownloadRequest, DownloadStatus
+from models.schemas import DownloadRequest, DownloadStatus, PlaylistBatchRequest
 from services import ytdlp_service
 from core.config import settings
 
@@ -21,6 +21,24 @@ async def start_download(req: DownloadRequest):
         folder=req.folder,
     )
     return ytdlp_service.get_task(task_id)
+
+
+@router.post("/batch/playlist", summary="Queue multiple playlist videos")
+async def batch_playlist_download(req: PlaylistBatchRequest):
+    """Download multiple videos from a playlist with specific indices"""
+    task_ids = []
+    for idx in req.indices:
+        task_id = ytdlp_service.create_task()
+        await ytdlp_service.start_download(
+            task_id=task_id,
+            url=req.url,
+            format_id=req.format_id,
+            merge_audio=req.merge_audio,
+            playlist_index=idx,
+            folder=req.folder,
+        )
+        task_ids.append(task_id)
+    return {"task_ids": task_ids, "count": len(task_ids)}
 
 
 @router.get("/status/{task_id}", response_model=DownloadStatus, summary="Poll download progress")

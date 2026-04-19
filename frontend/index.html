@@ -68,9 +68,12 @@
   <div class="max-w-2xl mx-auto px-4 py-10 space-y-8">
 
     <!-- tabs -->
-    <div class="flex gap-6 border-b border-[#161616] pb-0">
-      <button class="tab-btn active mono text-xs tracking-widest uppercase pb-3 px-1" data-tab="download" onclick="switchTab('download', this)">Download</button>
-      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1" data-tab="queue" onclick="switchTab('queue', this)">
+    <div class="flex gap-6 border-b border-[#161616] pb-0 overflow-x-auto">
+      <button class="tab-btn active mono text-xs tracking-widest uppercase pb-3 px-1 flex-shrink-0" data-tab="download" onclick="switchTab('download', this)">Download</button>
+      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1 flex-shrink-0" data-tab="search" onclick="switchTab('search', this)">Search</button>
+      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1 flex-shrink-0" data-tab="playlist" onclick="switchTab('playlist', this)">Playlist</button>
+      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1 flex-shrink-0" data-tab="saved" onclick="switchTab('saved', this)">Saved</button>
+      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1 flex-shrink-0" data-tab="queue" onclick="switchTab('queue', this)">
         Queue <span id="queueBadge" class="hidden bg-[#1a1a1a] text-[#555] mono text-xs px-1.5 py-0.5 rounded ml-1"></span>
       </button>
     </div>
@@ -192,7 +195,264 @@
 
     </div><!-- /tab-download -->
 
-    <!-- ════════════════ QUEUE TAB ════════════════ -->
+    <!-- ════════════════ SEARCH TAB ════════════════ -->
+    <div id="tab-search" class="hidden space-y-6">
+
+      <!-- search input with filters -->
+      <section class="space-y-3">
+        <label class="mono text-xs text-[#444] tracking-widest uppercase">Search Query</label>
+        <input id="searchInput" type="text"
+          placeholder="e.g. python tutorial, lo-fi music"
+          class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1">
+            <label class="mono text-xs text-[#444]">Duration</label>
+            <select id="durationFilter" class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-3 py-2 mono text-xs text-[#eee] focus:border-[#00ff80] transition-colors">
+              <option value="">Any length</option>
+              <option value="short">&lt; 4 min</option>
+              <option value="medium">4 - 20 min</option>
+              <option value="long">&gt; 20 min</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <label class="mono text-xs text-[#444]">Sort by</label>
+            <select id="sortFilter" class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-3 py-2 mono text-xs text-[#eee] focus:border-[#00ff80] transition-colors">
+              <option value="relevance">Relevance</option>
+              <option value="upload_date">Upload date</option>
+              <option value="view_count">View count</option>
+              <option value="rating">Rating</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="searchBtn" onclick="performSearch()"
+          class="w-full bg-[#00ff80] hover:bg-[#00e070] active:bg-[#00c060] text-black font-semibold mono text-sm px-5 py-3 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+          SEARCH
+        </button>
+        <div id="searchError" class="hidden mono text-xs text-red-400 pt-1"></div>
+      </section>
+
+      <!-- search results -->
+      <section id="searchResults" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Results</label>
+          <span id="resultCount" class="mono text-xs text-[#2e2e2e]"></span>
+        </div>
+        <div id="resultsList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+      </section>
+
+      <!-- selected video meta -->
+      <section id="searchVideoMeta" class="hidden fade-in space-y-4">
+        <div class="flex gap-4 items-start bg-[#0f0f0f] border border-[#1a1a1a] rounded p-4">
+          <img id="searchThumb" src="" alt="" class="w-24 h-auto rounded object-cover flex-shrink-0 bg-[#1a1a1a]" />
+          <div class="space-y-1.5 min-w-0">
+            <p id="searchVideoTitle" class="text-[#e8e8e8] font-medium text-sm leading-snug"></p>
+            <p id="searchVideoUploader" class="mono text-xs text-[#4a4a4a]"></p>
+            <p id="searchVideoDuration" class="mono text-xs text-[#383838]"></p>
+            <p id="searchVideoViews" class="mono text-xs text-[#2e2e2e]"></p>
+          </div>
+        </div>
+
+        <!-- quick presets for search -->
+        <div class="space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Quick Preset</label>
+          <div class="flex gap-2 flex-wrap">
+            <button onclick="applyPresetSearch('best')" class="preset-search-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Best quality</button>
+            <button onclick="applyPresetSearch('720')" class="preset-search-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">720p</button>
+            <button onclick="applyPresetSearch('audio')" class="preset-search-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Audio only</button>
+          </div>
+        </div>
+
+        <!-- formats -->
+        <div class="space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Format</label>
+          <div id="searchFormatGrid" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+          <div class="flex items-center gap-3 pt-1">
+            <input type="checkbox" id="searchMergeAudio" checked class="accent-[#00ff80] w-4 h-4 flex-shrink-0" />
+            <label for="searchMergeAudio" class="mono text-xs text-[#444]">Auto-merge audio</label>
+          </div>
+        </div>
+
+        <button id="searchDownloadBtn" onclick="startSearchDownload()" disabled
+          class="w-full bg-[#0f0f0f] border border-[#00ff80] text-[#00ff80] hover:bg-[#00ff80] hover:text-black font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#00ff80]">
+          DOWNLOAD FROM SEARCH
+        </button>
+
+        <button onclick="saveSearchVideoToPlaylist()" disabled id="searchSavePlaylistBtn"
+          class="w-full bg-[#0f0f0f] border border-[#444] text-[#444] hover:border-[#00ff80] hover:text-[#00ff80] font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed">
+          + SAVE TO PLAYLIST
+        </button>
+      </section>
+
+    </div><!-- /tab-search -->
+
+    <!-- ════════════════ PLAYLIST TAB ════════════════ -->
+    <div id="tab-playlist" class="hidden space-y-6">
+
+      <!-- playlist URL input -->
+      <section class="space-y-2">
+        <label class="mono text-xs text-[#444] tracking-widest uppercase">Playlist URL</label>
+        <div class="flex gap-2">
+          <input id="playlistUrlInput" type="text"
+            placeholder="https://youtube.com/playlist?list=..."
+            class="flex-1 bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+          <button id="playlistFetchBtn" onclick="fetchPlaylistItems()"
+            class="bg-[#00ff80] hover:bg-[#00e070] active:bg-[#00c060] text-black font-semibold mono text-sm px-5 py-3 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+            LOAD
+          </button>
+        </div>
+        <div id="playlistError" class="hidden mono text-xs text-red-400 pt-1"></div>
+      </section>
+
+      <!-- playlist items -->
+      <section id="playlistItemsSection" class="hidden fade-in space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Videos</label>
+          <div class="flex gap-2 mono text-xs text-[#2e2e2e]">
+            <span id="playlistSelectedCount">0</span> / <span id="playlistTotalCount">0</span>
+          </div>
+        </div>
+        <div class="flex gap-2 mb-2">
+          <button onclick="selectAllPlaylistItems()" class="mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Select All</button>
+          <button onclick="deselectAllPlaylistItems()" class="mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Clear</button>
+        </div>
+        <div id="playlistItemsList" class="space-y-1 max-h-96 overflow-y-auto pr-1 border border-[#1e1e1e] rounded p-2"></div>
+
+        <!-- download options -->
+        <div class="space-y-2 pt-2 border-t border-[#1e1e1e]">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Format</label>
+          <div id="playlistFormatGrid" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+          <div class="flex items-center gap-3 pt-1">
+            <input type="checkbox" id="playlistMergeAudio" checked class="accent-[#00ff80] w-4 h-4 flex-shrink-0" />
+            <label for="playlistMergeAudio" class="mono text-xs text-[#444]">Auto-merge audio</label>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Download Folder (optional)</label>
+          <input id="playlistFolderInput" type="text"
+            placeholder="e.g. playlists, music"
+            class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+        </div>
+
+        <button id="playlistDownloadBtn" onclick="startPlaylistDownload()" disabled
+          class="w-full bg-[#0f0f0f] border border-[#00ff80] text-[#00ff80] hover:bg-[#00ff80] hover:text-black font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#00ff80]">
+          START PLAYLIST DOWNLOAD
+        </button>
+
+        <div class="space-y-2 pt-4 border-t border-[#1a1a1a]">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Save this playlist</label>
+          <div class="flex gap-2">
+            <input id="playlistSaveName" type="text"
+              placeholder="Playlist name"
+              class="flex-1 bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+            <button id="playlistSaveBtn" onclick="saveFetchedPlaylist()" disabled
+              class="bg-[#0f0f0f] border border-[#444] text-[#444] hover:border-[#00ff80] hover:text-[#00ff80] font-semibold mono text-sm px-5 py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed">
+              SAVE PLAYLIST
+            </button>
+          </div>
+          <div id="playlistSaveError" class="hidden mono text-xs text-red-400 pt-1"></div>
+        </div>
+      </section>
+
+    </div><!-- /tab-playlist -->
+
+    <!-- ════════════════ SAVED PLAYLISTS TAB ════════════════ -->
+    <div id="tab-saved" class="hidden space-y-6">
+
+      <!-- create new playlist -->
+      <section class="space-y-3">
+        <label class="mono text-xs text-[#444] tracking-widest uppercase">Create Playlist</label>
+        <div class="flex gap-2">
+          <input id="newPlaylistName" type="text"
+            placeholder="e.g. Music, Tutorials"
+            class="flex-1 bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+          <button onclick="createNewPlaylist()"
+            class="bg-[#00ff80] hover:bg-[#00e070] active:bg-[#00c060] text-black font-semibold mono text-sm px-5 py-3 rounded transition-colors">
+            CREATE
+          </button>
+        </div>
+        <div id="playlistCreateError" class="hidden mono text-xs text-red-400"></div>
+      </section>
+
+      <!-- search playlists -->
+      <section class="space-y-3">
+        <input id="playlistSearchInput" type="text"
+          placeholder="Search playlists..."
+          class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors"
+          onkeyup="filterPlaylists()" />
+      </section>
+
+      <!-- saved playlists list -->
+      <section id="savedPlaylistsSection" class="space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Your Playlists</label>
+          <span id="playlistCount" class="mono text-xs text-[#2e2e2e]">0</span>
+        </div>
+        <div id="savedPlaylistsList" class="space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+        <p id="playlistsEmpty" class="hidden mono text-xs text-[#2a2a2a] text-center py-8">No playlists yet.</p>
+      </section>
+
+      <!-- selected playlist details -->
+      <section id="playlistDetailsSection" class="hidden fade-in border-t border-[#1e1e1e] pt-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 id="playlistDetailName" class="mono text-sm text-[#e8e8e8] font-medium"></h3>
+            <p id="playlistDetailMeta" class="mono text-xs text-[#2e2e2e] mt-1"></p>
+          </div>
+          <button onclick="deleteCurrentPlaylist()" class="mono text-xs text-red-400 hover:text-red-300 transition-colors">delete</button>
+        </div>
+
+        <div class="space-y-3">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Saved chunks</label>
+          <div id="playlistGroupsList" class="space-y-2"></div>
+          <p id="playlistGroupsEmpty" class="mono text-xs text-[#2a2a2a]">No chunks yet. Create one from selected videos below.</p>
+        </div>
+
+        <div class="space-y-3 pt-4 border-t border-[#1a1a1a]">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Create chunk from selected videos</label>
+          <div class="flex gap-2">
+            <input id="playlistChunkName" type="text"
+              placeholder="Folder name e.g. part-1"
+              class="flex-1 bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+            <button id="createChunkBtn" onclick="createPlaylistChunk()" disabled
+              class="bg-[#0f0f0f] border border-[#444] text-[#444] hover:border-[#00ff80] hover:text-[#00ff80] font-semibold mono text-sm px-5 py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed">
+              CREATE
+            </button>
+          </div>
+          <p class="mono text-xs text-[#2a2a2a]">Select saved playlist videos from the list to group into a subfolder.</p>
+        </div>
+
+        <!-- playlist videos -->
+        <div class="space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Videos</label>
+          <div id="playlistVideosList" class="space-y-1 max-h-64 overflow-y-auto pr-1 bg-[#0a0a0a] rounded p-2 border border-[#1a1a1a]"></div>
+          <p id="playlistVideosEmpty" class="hidden mono text-xs text-[#2a2a2a]">No videos in this playlist.</p>
+        </div>
+
+        <!-- batch download -->
+        <div class="pt-2 border-t border-[#1e1e1e] space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Download Playlist</label>
+          <div class="space-y-2">
+            <select id="playlistDetailFormatId" class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-3 py-2 mono text-xs text-[#eee] focus:border-[#00ff80] transition-colors">
+              <option value="">Select format...</option>
+            </select>
+            <div class="flex items-center gap-3">
+              <input type="checkbox" id="playlistDetailMergeAudio" checked class="accent-[#00ff80] w-4 h-4" />
+              <label for="playlistDetailMergeAudio" class="mono text-xs text-[#444]">Merge audio</label>
+            </div>
+            <button onclick="downloadPlaylistVideos()" disabled id="downloadPlaylistBtn"
+              class="w-full bg-[#00ff80] hover:bg-[#00e070] text-black font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed">
+              DOWNLOAD ALL
+            </button>
+          </div>
+        </div>
+      </section>
+
+    </div><!-- /tab-saved -->
+
     <div id="tab-queue" class="hidden space-y-4">
       <div class="flex items-center justify-between">
         <span class="mono text-xs text-[#444] tracking-widest uppercase">All tasks</span>
@@ -212,6 +472,12 @@
   let currentSSE       = null;
   let allFormats       = [];
   let queuePollTimer   = null;
+  let searchResults    = [];
+  let playlistItems    = [];
+  let selectedPlaylistIndices = new Set();
+  let selectedPlaylistDetailIndices = new Set();
+  let allPlaylists = [];
+  let currentPlaylist = null;
 
   // ── helpers ──────────────────────────────────────────────────────────────
 
@@ -238,9 +504,23 @@
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    ['download','queue'].forEach(t => $('tab-'+t) && $('tab-'+t).classList.toggle('hidden', t !== name));
+    ['download','search','playlist','queue'].forEach(t => {
+      const el = $('tab-'+t);
+      if (el) el.classList.toggle('hidden', t !== name);
+    });
     if (name === 'queue') refreshQueue();
   }
+
+  // Fix tab switching function (template literal bug workaround)
+  window.switchTab = function(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['download','search','playlist','queue'].forEach(t => {
+      const el = document.getElementById('tab-'+t);
+      if (el) el.classList.toggle('hidden', t !== name);
+    });
+    if (name === 'queue') refreshQueue();
+  };
 
   // ── clipboard ────────────────────────────────────────────────────────────
 
@@ -575,22 +855,747 @@
     updateQueueBadge();
   }, 2000);
 
-  // ── misc ─────────────────────────────────────────────────────────────────
+  // ── search ────────────────────────────────────────────────────────────────
 
-  function showUrlError(msg) { $('urlError').textContent = msg; show('urlError'); }
-  function clearUrlError()    { hide('urlError'); }
+  async function performSearch() {
+    const query = $('searchInput').value.trim();
+    if (!query) { showSearchError('Please enter a search query.'); return; }
+    clearSearchError();
+    $('searchBtn').disabled = true;
+    $('searchBtn').textContent = '...';
+    hide('searchResults');
+    hide('searchVideoMeta');
+    searchResults = [];
+
+    try {
+      const duration = $('durationFilter').value || undefined;
+      const sortBy = $('sortFilter').value;
+      const url = new URL(`${API}/api/search/search`);
+      url.searchParams.set('query', query);
+      url.searchParams.set('max_results', '30');
+      url.searchParams.set('sort_by', sortBy);
+      if (duration) url.searchParams.set('duration', duration);
+
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Search failed');
+
+      searchResults = data;
+      renderSearchResults(data);
+      show('searchResults');
+    } catch (e) {
+      showSearchError(e.message);
+    } finally {
+      $('searchBtn').disabled = false;
+      $('searchBtn').textContent = 'SEARCH';
+    }
+  }
+
+  function renderSearchResults(results) {
+    const list = $('resultsList');
+    list.innerHTML = '';
+    $('resultCount').textContent = `${results.length} results`;
+
+    results.forEach((r, idx) => {
+      const item = document.createElement('div');
+      item.className = 'bg-[#0d0d0d] border border-[#181818] rounded p-3 cursor-pointer hover:border-[#00ff80] transition-colors flex gap-3 items-start';
+      item.innerHTML = `
+        ${r.thumbnail ? `<img src="${escHtml(r.thumbnail)}" class="w-12 h-8 object-cover rounded flex-shrink-0" />` : '<div class="w-12 h-8 bg-[#1a1a1a] rounded flex-shrink-0"></div>'}
+        <div class="flex-1 min-w-0 space-y-1">
+          <p class="mono text-xs text-[#ddd]">${escHtml(r.title)}</p>
+          <p class="mono text-xs text-[#4a4a4a]">${escHtml(r.uploader || 'Unknown')}</p>
+          <div class="flex gap-2 text-[#2e2e2e] mono text-xs">
+            <span>${r.duration ? fmtDuration(r.duration) : 'Live'}</span>
+            ${r.view_count ? `<span>${(r.view_count / 1e6).toFixed(1)}M views</span>` : ''}
+          </div>
+        </div>`;
+      item.addEventListener('click', () => selectSearchResult(r));
+      list.appendChild(item);
+    });
+  }
+
+  async function selectSearchResult(result) {
+    currentUrl = result.webpage_url;
+    $('searchThumb').src = result.thumbnail || '';
+    $('searchVideoTitle').textContent = result.title;
+    $('searchVideoUploader').textContent = result.uploader || '';
+    $('searchVideoDuration').textContent = fmtDuration(result.duration);
+    $('searchVideoViews').textContent = result.view_count ? `${(result.view_count / 1e6).toFixed(1)}M views` : '';
+
+    show('searchVideoMeta');
+    $('searchSavePlaylistBtn').disabled = false;
+    
+    try {
+      const res = await fetch(`${API}/api/video/info?url=${encodeURIComponent(currentUrl)}`);
+      const info = await res.json();
+      allFormats = info.formats;
+      renderSearchFormats(info.formats);
+    } catch (e) {
+      showSearchError(e.message);
+    }
+  }
+
+  function renderSearchFormats(formats) {
+    const grid = $('searchFormatGrid');
+    grid.innerHTML = '';
+    selectedFormatId = null;
+    $('searchDownloadBtn').disabled = true;
+
+    formats.forEach(fmt => {
+      const size = fmtSize(fmt.filesize || fmt.filesize_approx);
+      const hasV = fmt.has_video, hasA = fmt.has_audio;
+      const icon = hasV && hasA ? '▶+♪' : hasV ? '▶' : '♪';
+      const sub = [
+        fmt.ext?.toUpperCase(),
+        fmt.fps ? `${Math.round(fmt.fps)}fps` : '',
+        fmt.resolution || '',
+        fmt.tbr ? `${Math.round(fmt.tbr)}kbps` : '',
+      ].filter(Boolean).join(' · ');
+
+      const card = document.createElement('div');
+      card.className = 'format-card border border-[#181818] rounded px-3.5 py-2.5 cursor-pointer flex items-center justify-between gap-3';
+      card.dataset.id = fmt.format_id;
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="mono text-xs text-[#2e2e2e] w-8 flex-shrink-0">${icon}</span>
+          <div class="min-w-0">
+            <p class="mono text-sm text-[#d8d8d8] font-medium">${escHtml(fmt.quality_label)}</p>
+            <p class="mono text-xs text-[#383838] truncate">${escHtml(sub)}</p>
+          </div>
+        </div>
+        <span class="mono text-xs text-[#3a3a3a] flex-shrink-0">${size}</span>`;
+      card.addEventListener('click', () => selectSearchFormat(card, fmt.format_id));
+      grid.appendChild(card);
+    });
+  }
+
+  function selectSearchFormat(card, id) {
+    document.querySelectorAll('#searchFormatGrid .format-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    selectedFormatId = id;
+    $('searchDownloadBtn').disabled = false;
+  }
+
+  function applyPresetSearch(preset) {
+    if (!allFormats.length) return;
+    let target = null;
+    if (preset === 'best') {
+      target = allFormats.find(f => f.has_video && f.has_audio) || allFormats[0];
+    } else if (preset === 'audio') {
+      target = allFormats.find(f => !f.has_video && f.has_audio);
+    } else {
+      const h = parseInt(preset);
+      target = allFormats.find(f => f.has_video && f.resolution?.includes(`x${h}`));
+      if (!target) target = allFormats.find(f => f.has_video);
+    }
+    if (!target) return;
+    const card = $('searchFormatGrid').querySelector(`[data-id="${target.format_id}"]`);
+    if (card) { card.scrollIntoView({block:'nearest'}); selectSearchFormat(card, target.format_id); }
+  }
+
+  async function startSearchDownload() {
+    if (!selectedFormatId) return;
+    const mergeAudio = $('searchMergeAudio').checked;
+
+    $('searchDownloadBtn').disabled = true;
+    try {
+      const res = await fetch(`${API}/api/download/start`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ 
+          url: currentUrl, 
+          format_id: selectedFormatId, 
+          merge_audio: mergeAudio 
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to start');
+      currentTaskId = data.task_id;
+      updateQueueBadge();
+      switchTab('queue', document.querySelector('[data-tab="queue"]'));
+    } catch (e) {
+      showSearchError(e.message);
+      $('searchDownloadBtn').disabled = false;
+    }
+  }
+
+  function showSearchError(msg) { $('searchError').textContent = msg; show('searchError'); }
+  function clearSearchError() { hide('searchError'); }
+
+  async function saveSearchVideoToPlaylist() {
+    if (!currentUrl || !allPlaylists.length) {
+      alert('Create a playlist first!');
+      return;
+    }
+
+    const playlistId = prompt(
+      'Select playlist:\n' + 
+      allPlaylists.map((p, i) => `${i+1}. ${p.name}`).join('\n') +
+      '\n\nEnter number:'
+    );
+
+    if (!playlistId) return;
+    const idx = parseInt(playlistId) - 1;
+    if (idx < 0 || idx >= allPlaylists.length) {
+      alert('Invalid selection');
+      return;
+    }
+
+    const playlist = allPlaylists[idx];
+    try {
+      await fetch(`${API}/api/playlists/${playlist.id}/add-video`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({
+          video_url: currentUrl,
+          video_title: $('searchVideoTitle').textContent,
+        }),
+      });
+      alert(`Added to "${playlist.name}"`);
+    } catch (e) {
+      alert('Failed to add video: ' + e.message);
+    }
+  }
+
+  // ── playlist ──────────────────────────────────────────────────────────────
+
+  async function fetchPlaylistItems() {
+    const url = $('playlistUrlInput').value.trim();
+    if (!url) { showPlaylistError('Please enter a playlist URL.'); return; }
+    clearPlaylistError();
+    $('playlistFetchBtn').disabled = true;
+    $('playlistFetchBtn').textContent = '...';
+    hide('playlistItemsSection');
+    selectedPlaylistIndices.clear();
+
+    try {
+      const res = await fetch(`${API}/api/search/playlist/items?url=${encodeURIComponent(url)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to load playlist');
+
+      playlistItems = data;
+      currentUrl = url;
+      renderPlaylistItems(data);
+      $('playlistSaveBtn').disabled = false;
+      show('playlistItemsSection');
+      
+      // Fetch formats from first video
+      if (data.length > 0) {
+        try {
+          const infoRes = await fetch(`${API}/api/video/info?url=${encodeURIComponent(data[0].webpage_url)}`);
+          const info = await infoRes.json();
+          renderPlaylistFormats(info.formats);
+        } catch (e) {
+          console.error('Failed to fetch formats:', e);
+        }
+      }
+    } catch (e) {
+      showPlaylistError(e.message);
+    } finally {
+      $('playlistFetchBtn').disabled = false;
+      $('playlistFetchBtn').textContent = 'LOAD';
+    }
+  }
+
+  function renderPlaylistItems(items) {
+    const list = $('playlistItemsList');
+    list.innerHTML = '';
+    $('playlistTotalCount').textContent = items.length;
+    updatePlaylistSelectedCount();
+
+    items.forEach(item => {
+      const check = document.createElement('label');
+      check.className = 'flex items-center gap-3 p-2 rounded hover:bg-[#1a1a1a] cursor-pointer transition-colors';
+      check.innerHTML = `
+        <input type="checkbox" class="playlist-item-check accent-[#00ff80] w-4 h-4 flex-shrink-0" data-index="${item.index}" />
+        <div class="flex-1 min-w-0">
+          <p class="mono text-xs text-[#ddd] truncate">${item.index}. ${escHtml(item.title)}</p>
+          <p class="mono text-xs text-[#3a3a3a]">${item.uploader || ''} · ${fmtDuration(item.duration)}</p>
+        </div>`;
+      check.querySelector('input').addEventListener('change', (e) => {
+        if (e.target.checked) {
+          selectedPlaylistIndices.add(item.index);
+        } else {
+          selectedPlaylistIndices.delete(item.index);
+        }
+        updatePlaylistSelectedCount();
+        updatePlaylistDownloadBtn();
+      });
+      list.appendChild(check);
+    });
+  }
+
+  function renderPlaylistFormats(formats) {
+    const grid = $('playlistFormatGrid');
+    grid.innerHTML = '';
+    selectedFormatId = null;
+
+    formats.forEach(fmt => {
+      const size = fmtSize(fmt.filesize || fmt.filesize_approx);
+      const hasV = fmt.has_video, hasA = fmt.has_audio;
+      const icon = hasV && hasA ? '▶+♪' : hasV ? '▶' : '♪';
+      const sub = [
+        fmt.ext?.toUpperCase(),
+        fmt.fps ? `${Math.round(fmt.fps)}fps` : '',
+        fmt.resolution || '',
+        fmt.tbr ? `${Math.round(fmt.tbr)}kbps` : '',
+      ].filter(Boolean).join(' · ');
+
+      const card = document.createElement('div');
+      card.className = 'format-card border border-[#181818] rounded px-3.5 py-2.5 cursor-pointer flex items-center justify-between gap-3';
+      card.dataset.id = fmt.format_id;
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="mono text-xs text-[#2e2e2e] w-8 flex-shrink-0">${icon}</span>
+          <div class="min-w-0">
+            <p class="mono text-sm text-[#d8d8d8] font-medium">${escHtml(fmt.quality_label)}</p>
+            <p class="mono text-xs text-[#383838] truncate">${escHtml(sub)}</p>
+          </div>
+        </div>
+        <span class="mono text-xs text-[#3a3a3a] flex-shrink-0">${size}</span>`;
+      card.addEventListener('click', () => selectPlaylistFormat(card, fmt.format_id));
+      grid.appendChild(card);
+    });
+  }
+
+  function selectPlaylistFormat(card, id) {
+    document.querySelectorAll('#playlistFormatGrid .format-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    selectedFormatId = id;
+    updatePlaylistDownloadBtn();
+  }
+
+  function updatePlaylistSelectedCount() {
+    $('playlistSelectedCount').textContent = selectedPlaylistIndices.size;
+    updatePlaylistDownloadBtn();
+  }
+
+  function updatePlaylistDownloadBtn() {
+    $('playlistDownloadBtn').disabled = !(selectedFormatId && selectedPlaylistIndices.size > 0);
+  }
+
+  function selectAllPlaylistItems() {
+    playlistItems.forEach(item => selectedPlaylistIndices.add(item.index));
+    document.querySelectorAll('.playlist-item-check').forEach(c => c.checked = true);
+    updatePlaylistSelectedCount();
+  }
+
+  function deselectAllPlaylistItems() {
+    selectedPlaylistIndices.clear();
+    document.querySelectorAll('.playlist-item-check').forEach(c => c.checked = false);
+    updatePlaylistSelectedCount();
+  }
+
+  async function startPlaylistDownload() {
+    if (!selectedFormatId || selectedPlaylistIndices.size === 0) return;
+
+    const mergeAudio = $('playlistMergeAudio').checked;
+    const folder = $('playlistFolderInput').value.trim() || null;
+
+    $('playlistDownloadBtn').disabled = true;
+
+    try {
+      for (const idx of Array.from(selectedPlaylistIndices).sort((a, b) => a - b)) {
+        await fetch(`${API}/api/download/start`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            url: currentUrl,
+            format_id: selectedFormatId,
+            merge_audio: mergeAudio,
+            playlist_index: idx,
+            folder: folder,
+          }),
+        });
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      updateQueueBadge();
+      switchTab('queue', document.querySelector('[data-tab="queue"]'));
+    } catch (e) {
+      showPlaylistError(e.message);
+      $('playlistDownloadBtn').disabled = false;
+    }
+  }
+
+  async function saveFetchedPlaylist() {
+    const name = $('playlistSaveName').value.trim();
+    if (!name) {
+      $('playlistSaveError').textContent = 'Enter a playlist name to save.';
+      show('playlistSaveError');
+      return;
+    }
+    hide('playlistSaveError');
+
+    const payload = {
+      name: name,
+      folder: $('playlistFolderInput').value.trim() || undefined,
+      tags: [],
+      videos: playlistItems.map(item => ({
+        id: item.id,
+        url: item.webpage_url,
+        title: item.title,
+      })),
+    };
+
+    try {
+      const res = await fetch(`${API}/api/playlists/import`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to save playlist');
+      $('playlistSaveName').value = '';
+      $('playlistSaveBtn').disabled = true;
+      await loadPlaylists();
+      selectPlaylistForDetail(data);
+      switchTab('saved', document.querySelector('[data-tab="saved"]'));
+    } catch (e) {
+      $('playlistSaveError').textContent = e.message;
+      show('playlistSaveError');
+    }
+  }
+
+  async function createPlaylistChunk() {
+    if (!currentPlaylist) return;
+    const name = $('playlistChunkName').value.trim();
+    if (!name) return;
+    if (!selectedPlaylistDetailIndices.size) {
+      return alert('Select at least one video to create a chunk.');
+    }
+
+    try {
+      const res = await fetch(`${API}/api/playlists/${currentPlaylist.id}/groups`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name, indices: Array.from(selectedPlaylistDetailIndices).sort((a,b)=>a-b) }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to create chunk');
+      currentPlaylist = data;
+      $('playlistChunkName').value = '';
+      selectedPlaylistDetailIndices.clear();
+      renderPlaylistVideos(currentPlaylist.videos);
+      renderPlaylistGroups(currentPlaylist.groups || []);
+      updatePlaylistDetailCreateChunkState();
+    } catch (e) {
+      alert('Failed to create chunk: ' + e.message);
+    }
+  }
+
+  async function deletePlaylistGroup(groupId) {
+    if (!currentPlaylist) return;
+    try {
+      const res = await fetch(`${API}/api/playlists/${currentPlaylist.id}/groups/${groupId}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to delete group');
+      currentPlaylist = data;
+      renderPlaylistGroups(currentPlaylist.groups || []);
+    } catch (e) {
+      console.error('Failed to delete group:', e);
+    }
+  }
+
+  async function downloadPlaylistGroupVideos(groupId) {
+    if (!currentPlaylist) return;
+    const group = currentPlaylist.groups?.find(g => g.id === groupId);
+    if (!group) return;
+
+    const formatId = $('playlistDetailFormatId').value;
+    const mergeAudio = $('playlistDetailMergeAudio').checked;
+    if (!formatId) return alert('Choose a format first.');
+
+    const folder = `${currentPlaylist.folder}/${group.name}`;
+    try {
+      for (const index of group.indices) {
+        await fetch(`${API}/api/download/start`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            url: currentPlaylist.videos[index - 1]?.url,
+            format_id: formatId,
+            merge_audio: mergeAudio,
+            folder: folder,
+          }),
+        });
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      updateQueueBadge();
+      switchTab('queue', document.querySelector('[data-tab="queue"]'));
+    } catch (e) {
+      console.error('Failed to start group download:', e);
+    }
+  }
+
+  function renderPlaylistGroups(groups) {
+    const list = $('playlistGroupsList');
+    list.innerHTML = '';
+
+    if (!groups || groups.length === 0) {
+      show('playlistGroupsEmpty');
+      return;
+    }
+    hide('playlistGroupsEmpty');
+
+    groups.forEach(group => {
+      const item = document.createElement('div');
+      item.className = 'bg-[#0d0d0d] border border-[#181818] rounded p-3 flex items-center justify-between gap-3';
+      item.innerHTML = `
+        <div class="min-w-0">
+          <p class="mono text-sm text-[#ddd] truncate">${escHtml(group.name)}</p>
+          <p class="mono text-xs text-[#2e2e2e]">${group.indices.length} videos</p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="downloadPlaylistGroupVideos('${group.id}')" class="mono text-xs text-[#00ff80] hover:text-[#a6ffbf]">download</button>
+          <button onclick="deletePlaylistGroup('${group.id}')" class="mono text-xs text-red-400 hover:text-red-300">delete</button>
+        </div>`;
+      list.appendChild(item);
+    });
+  }
+
+  function updatePlaylistDetailCreateChunkState() {
+    const name = $('playlistChunkName').value.trim();
+    $('createChunkBtn').disabled = !name || selectedPlaylistDetailIndices.size === 0;
+  }
+
+  function showPlaylistError(msg) { $('playlistError').textContent = msg; show('playlistError'); }
+  function clearPlaylistError() { hide('playlistError'); }
+
+  // ── saved playlists ───────────────────────────────────────────────────────
+
+  async function loadPlaylists() {
+    try {
+      const res = await fetch(`${API}/api/playlists/`);
+      const data = await res.json();
+      allPlaylists = data;
+      renderPlaylistsList();
+      $('playlistCount').textContent = data.length;
+    } catch (e) {
+      console.error('Failed to load playlists:', e);
+    }
+  }
+
+  function renderPlaylistsList() {
+    const list = $('savedPlaylistsList');
+    list.innerHTML = '';
+    const searchQuery = $('playlistSearchInput')?.value.toLowerCase() || '';
+    
+    const filtered = allPlaylists.filter(p => 
+      p.name.toLowerCase().includes(searchQuery)
+    );
+
+    if (filtered.length === 0) {
+      show('playlistsEmpty');
+      return;
+    }
+    hide('playlistsEmpty');
+
+    filtered.forEach(p => {
+      const item = document.createElement('div');
+      item.className = 'bg-[#0d0d0d] border border-[#181818] rounded p-3 cursor-pointer hover:border-[#00ff80] transition-colors';
+      item.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div class="flex-1 min-w-0">
+            <p class="mono text-sm text-[#ddd]">${escHtml(p.name)}</p>
+            <p class="mono text-xs text-[#2e2e2e]">${p.videos.length} videos · Created ${new Date(p.created_at).toLocaleDateString()}</p>
+            ${p.tags.length > 0 ? `<div class="flex gap-1 mt-1 flex-wrap">
+              ${p.tags.map(t => `<span class="mono text-xs bg-[#1a1a1a] px-1.5 py-0.5 rounded text-[#00ff80]/60">${escHtml(t)}</span>`).join('')}
+            </div>` : ''}
+          </div>
+        </div>`;
+      item.addEventListener('click', () => selectPlaylistForDetail(p));
+      list.appendChild(item);
+    });
+  }
+
+  function filterPlaylists() {
+    renderPlaylistsList();
+  }
+
+  async function createNewPlaylist() {
+    const name = $('newPlaylistName').value.trim();
+    if (!name) {
+      $('playlistCreateError').textContent = 'Enter a playlist name';
+      show('playlistCreateError');
+      return;
+    }
+    hide('playlistCreateError');
+
+    try {
+      const res = await fetch(`${API}/api/playlists/create`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ name: name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed');
+
+      $('newPlaylistName').value = '';
+      await loadPlaylists();
+      selectPlaylistForDetail(data);
+    } catch (e) {
+      $('playlistCreateError').textContent = e.message;
+      show('playlistCreateError');
+    }
+  }
+
+  async function selectPlaylistForDetail(playlist) {
+    currentPlaylist = playlist;
+    selectedPlaylistDetailIndices.clear();
+    
+    $('playlistDetailName').textContent = playlist.name;
+    $('playlistDetailMeta').textContent = `Folder: ${playlist.folder} · ${playlist.videos.length} videos`;
+    
+    renderPlaylistVideos(playlist.videos);
+    renderPlaylistGroups(playlist.groups || []);
+    updatePlaylistDetailCreateChunkState();
+    show('playlistDetailsSection');
+
+    // Fetch formats from first video if available
+    if (playlist.videos.length > 0) {
+      try {
+        const res = await fetch(`${API}/api/video/info?url=${encodeURIComponent(playlist.videos[0].url)}`);
+        const info = await res.json();
+        renderPlaylistDetailFormats(info.formats);
+      } catch (e) {
+        console.error('Failed to fetch formats:', e);
+      }
+    }
+  }
+
+  function renderPlaylistVideos(videos) {
+    const list = $('playlistVideosList');
+    list.innerHTML = '';
+
+    if (videos.length === 0) {
+      show('playlistVideosEmpty');
+      return;
+    }
+    hide('playlistVideosEmpty');
+
+    videos.forEach((v, idx) => {
+      const label = document.createElement('label');
+      label.className = 'flex items-center justify-between p-2 rounded hover:bg-[#151515] transition-colors cursor-pointer';
+      label.innerHTML = `
+        <div class="flex items-center gap-3">
+          <input type="checkbox" class="playlist-detail-video-check accent-[#00ff80] w-4 h-4 flex-shrink-0" data-index="${idx + 1}" />
+          <div class="flex-1 min-w-0">
+            <p class="mono text-xs text-[#ccc] truncate">${idx+1}. ${escHtml(v.title)}</p>
+            <p class="mono text-xs text-[#3a3a3a]">${new Date(v.added_at).toLocaleDateString()}</p>
+          </div>
+        </div>
+        <button onclick="removeVideoFromPlaylist('${currentPlaylist.id}', '${escHtml(v.url)}')" 
+          class="mono text-xs text-[#333] hover:text-red-400 transition-colors">✕</button>`;
+      const checkbox = label.querySelector('input');
+      checkbox.checked = selectedPlaylistDetailIndices.has(idx + 1);
+      checkbox.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          selectedPlaylistDetailIndices.add(idx + 1);
+        } else {
+          selectedPlaylistDetailIndices.delete(idx + 1);
+        }
+        updatePlaylistDetailCreateChunkState();
+      });
+      list.appendChild(label);
+    });
+  }
+
+  function renderPlaylistDetailFormats(formats) {
+    const select = $('playlistDetailFormatId');
+    select.innerHTML = '<option value="">Select format...</option>';
+
+    formats.forEach(fmt => {
+      const opt = document.createElement('option');
+      opt.value = fmt.format_id;
+      opt.textContent = `${fmt.quality_label} (${fmt.ext})`;
+      select.appendChild(opt);
+    });
+
+    select.addEventListener('change', () => {
+      $('downloadPlaylistBtn').disabled = !select.value;
+    });
+  }
+
+  async function removeVideoFromPlaylist(playlistId, videoUrl) {
+    try {
+      const res = await fetch(`${API}/api/playlists/${playlistId}/videos/${encodeURIComponent(videoUrl)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      currentPlaylist = data;
+      renderPlaylistVideos(data.videos);
+    } catch (e) {
+      console.error('Failed to remove video:', e);
+    }
+  }
+
+  async function deleteCurrentPlaylist() {
+    if (!currentPlaylist || !confirm(`Delete playlist "${currentPlaylist.name}"?`)) return;
+
+    try {
+      await fetch(`${API}/api/playlists/${currentPlaylist.id}`, { method: 'DELETE' });
+      await loadPlaylists();
+      hide('playlistDetailsSection');
+      currentPlaylist = null;
+    } catch (e) {
+      console.error('Failed to delete playlist:', e);
+    }
+  }
+
+  async function downloadPlaylistVideos() {
+    if (!currentPlaylist || !$('playlistDetailFormatId').value) return;
+
+    const formatId = $('playlistDetailFormatId').value;
+    const mergeAudio = $('playlistDetailMergeAudio').checked;
+    const folder = currentPlaylist.folder;
+
+    $('downloadPlaylistBtn').disabled = true;
+
+    try {
+      for (const video of currentPlaylist.videos) {
+        await fetch(`${API}/api/download/start`, {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({
+            url: video.url,
+            format_id: formatId,
+            merge_audio: mergeAudio,
+            folder: folder,
+          }),
+        });
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      updateQueueBadge();
+      switchTab('queue', document.querySelector('[data-tab="queue"]'));
+    } catch (e) {
+      console.error('Failed to start downloads:', e);
+      $('downloadPlaylistBtn').disabled = false;
+    }
+  }
+
+  // Auto-load playlists when switching to saved tab
+  const originalSwitchTab = switchTab;
+  window.switchTab = function(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['download','search','playlist','saved','queue'].forEach(t => {
+      const el = document.getElementById('tab-'+t);
+      if (el) el.classList.toggle('hidden', t !== name);
+    });
+    if (name === 'queue') refreshQueue();
+    if (name === 'saved') loadPlaylists();
+  };
+
   function escHtml(s) {
     return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  // Fix tab switching function (template literal bug workaround)
-  window.switchTab = function(name, btn) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('tab-download').classList.toggle('hidden', name !== 'download');
-    document.getElementById('tab-queue').classList.toggle('hidden', name !== 'queue');
-    if (name === 'queue') refreshQueue();
-  };
+  const chunkNameInput = $('playlistChunkName');
+  if (chunkNameInput) {
+    chunkNameInput.addEventListener('input', updatePlaylistDetailCreateChunkState);
+  }
   </script>
 </body>
 </html>

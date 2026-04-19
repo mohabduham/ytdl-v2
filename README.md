@@ -189,9 +189,47 @@ class Settings(BaseSettings):
 
 ---
 
-## Development
+## Local Deployment Optimization
 
-### Project Structure
+The app has been optimized for **low-resource local deployment**:
+
+### Memory & CPU Usage
+- **Multi-stage Docker build** → Smaller final image
+- **Single worker** → Reduced overhead (still handles multiple downloads)
+- **Resource limits** → Max 512MB memory, 1 CPU per container
+- **Lower concurrent downloads** → 2 instead of 3 (less memory spike)
+
+### Optimizations Applied
+```python
+# Config
+MAX_CONCURRENT_DOWNLOADS = 2          # Reduced from 3
+CONCURRENT_FRAGMENT_DOWNLOADS = 8     # Reduced from 16 (less memory)
+BUFFER_SIZE = 512 * 1024              # Reduced from 1MB
+MAX_FILE_AGE_SECONDS = 1800           # 30 min cleanup (less disk usage)
+CLEANUP_INTERVAL_SECONDS = 300        # 5 min cleanup frequency
+
+# Docker
+- Multi-stage build (strips build dependencies)
+- Compiled Python packages (--compile flag)
+- Single uvicorn worker
+- uvloop event loop (faster than standard asyncio)
+```
+
+### Estimated Resource Usage
+- **Idle:** ~100-150 MB memory
+- **Active (1 download):** ~200-300 MB memory
+- **Active (2 downloads):** ~350-500 MB memory
+
+### Tips to Reduce Further
+1. **Disable cleanup scheduler** (if running short-term):
+   ```python
+   # In main.py, comment out start_cleanup_scheduler()
+   ```
+2. **Increase MAX_FILE_AGE_SECONDS** to clean up less often
+3. **Reduce CONCURRENT_FRAGMENT_DOWNLOADS** if memory is tight (impacts speed)
+4. **Use local filesystem** instead of Docker volume for faster I/O
+
+---
 
 ```
 ytdl-v2/

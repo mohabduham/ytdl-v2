@@ -10,9 +10,20 @@ services:
       - ytdl_downloads:/tmp/ytdl_downloads
     environment:
       - DOWNLOAD_DIR=/tmp/ytdl_downloads
-      - MAX_CONCURRENT_DOWNLOADS=3
-      - CONCURRENT_FRAGMENT_DOWNLOADS=16
+      - MAX_CONCURRENT_DOWNLOADS=2
+      - CONCURRENT_FRAGMENT_DOWNLOADS=8
+      - MAX_FILE_AGE_SECONDS=1800
+      - CLEANUP_INTERVAL_SECONDS=300
     restart: unless-stopped
+    # Resource limits for local deployment
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
+        reservations:
+          cpus: "0.5"
+          memory: 256M
 
 volumes:
   ytdl_downloads:

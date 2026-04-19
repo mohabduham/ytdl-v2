@@ -48,6 +48,103 @@ class DownloadStatus(BaseModel):
     filename: Optional[str] = None
     title: Optional[str] = None            # video title for history display
     thumbnail: Optional[str] = None
+
+
+class SearchResult(BaseModel):
+    id: str
+    title: str
+    uploader: Optional[str] = None
+    duration: Optional[int] = None          # seconds
+    thumbnail: Optional[str] = None
+    webpage_url: str
+    view_count: Optional[int] = None
+    upload_date: Optional[str] = None       # YYYYMMDD format
+
+
+class SearchRequest(BaseModel):
+    query: str
+    max_results: int = 20
+    duration: Optional[str] = None          # 'short' | 'medium' | 'long' | None (any)
+    sort_by: str = "relevance"              # 'relevance' | 'upload_date' | 'view_count' | 'rating'
+
+
+class PlaylistItem(BaseModel):
+    index: int                              # 1-based
+    id: str
+    title: str
+    uploader: Optional[str] = None
+    duration: Optional[int] = None
+    thumbnail: Optional[str] = None
+    webpage_url: str
+
+
+class PlaylistBatchRequest(BaseModel):
+    url: str                                # playlist URL
+    indices: list[int]                      # 1-based video indices to download
+    format_id: str
+    merge_audio: bool = True
+    folder: Optional[str] = None
+
+
+class PlaylistVideo(BaseModel):
+    id: str
+    url: str
+    title: str
+    added_at: str
+
+
+class PlaylistChunk(BaseModel):
+    id: str
+    name: str
+    indices: list[int]
+    created_at: str
+
+
+class PlaylistVideoInput(BaseModel):
+    url: str
+    title: Optional[str] = None
+    id: Optional[str] = None
+
+
+class ImportPlaylistRequest(BaseModel):
+    name: str
+    folder: Optional[str] = None
+    tags: Optional[list[str]] = None
+    videos: list[PlaylistVideoInput]
+
+
+class CreatePlaylistGroupRequest(BaseModel):
+    name: str
+    indices: list[int]
+
+
+class SavedPlaylist(BaseModel):
+    id: str
+    name: str
+    folder: str
+    tags: list[str] = []
+    videos: list[PlaylistVideo] = []
+    groups: list[PlaylistChunk] = []
+    created_at: str
+    updated_at: str
+
+
+class CreatePlaylistRequest(BaseModel):
+    name: str
+    folder: Optional[str] = None
+    tags: Optional[list[str]] = None
+
+
+class UpdatePlaylistRequest(BaseModel):
+    name: Optional[str] = None
+    folder: Optional[str] = None
+    tags: Optional[list[str]] = None
+
+
+class AddVideoToPlaylistRequest(BaseModel):
+    video_url: str
+    video_title: Optional[str] = None
+    video_id: Optional[str] = None
     error: Optional[str] = None
     # filled once done
     filesize_bytes: Optional[int] = None

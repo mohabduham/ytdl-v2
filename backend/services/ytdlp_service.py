@@ -8,7 +8,7 @@ import json
 import yt_dlp
 
 from core.config import settings
-from models.schemas import VideoInfo, VideoFormat, DownloadStatus
+from models.schemas import VideoInfo, VideoFormat, DownloadStatus, SearchResult, PlaylistItem
 
 logger = logging.getLogger(__name__)
 
@@ -216,11 +216,11 @@ async def _download_worker(
             return
 
         task.status = "downloading"
-        # Sanitize folder name
+        # Sanitize folder path and allow nested directories relative to download root
         if folder:
-            folder = os.path.basename(folder).strip()
-            if not folder:
-                folder = None
+            normalized = folder.replace('\\', '/').strip().strip('/ ')
+            parts = [part for part in normalized.split('/') if part and part != '..']
+            folder = os.path.join(*parts) if parts else None
         download_dir = os.path.join(settings.DOWNLOAD_DIR, folder) if folder else settings.DOWNLOAD_DIR
         os.makedirs(download_dir, exist_ok=True)
         output_path = os.path.join(download_dir, f"{task_id}.%(ext)s")
@@ -286,3 +286,101 @@ async def _download_worker(
             task.status = "error"
             task.error = str(exc)
             logger.error(f"Task {task_id} failed: {exc}")
+
+
+async def search_youtube(
+    query: str,
+    max_results: int = 20,
+    duration: Optional[str] = None,
+    sort_by: str = "relevance",
+) -> list[dict]:
+    """
+    Search YouTube videos with optional filters.
+    
+    Args:
+        query: Search keyword
+        max_results: Max videos to return
+        duration: Filter 'short' | 'medium' | 'long' | None
+        sort_by: 'relevance' | 'upload_date' | 'view_count' | 'rating'
+    
+    Returns:
+        List of search results with video info
+    """
+    def _search():
+        search_query = f"ytsearch{max_results}:{query}"
+        
+        opts = {
+            **BASE_YDL_OPTS,
+            "skip_download": True,
+            "extract_flat": True,
+            "sort_by": sort_by,
+        }
+        
+        # Apply duration filter if specified
+        if duration:
+            duration_map = {
+                "short": "<4m",      # less than 4 minutes
+                "medium": "4m-20m",  # 4 to 20 minutes
+                "long": ">20m"       # more than 20 minutes
+            }
+            if duration in duration_map:
+                opts["match_filters"] = f"duration {duration_map[duration]}"
+        
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            results = ydl.extract_info(search_query, download=False)
+        
+        videos = []
+        if results and "entries" in results:
+            for entry in results["entries"]:
+                if not entry:
+                    continue
+                videos.append({
+                    "id": entry.get("id"),
+                    "title": entry.get("title"),
+                    "uploader": entry.get("uploader"),
+                    "duration": entry.get("duration"),
+                    "thumbnail": entry.get("thumbnail"),
+                    "webpage_url": entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id')}",
+                    "view_count": entry.get("view_count"),
+                    "upload_date": entry.get("upload_date"),
+                })
+        return videos
+    
+    return await asyncio.to_thread(_search)
+
+
+async def fetch_playlist_items(url: str) -> list[dict]:
+    """
+    Fetch all items in a playlist.
+    
+    Returns:
+        List of playlist items with index, id, title, duration, etc.
+    """
+    def _extract():
+        opts = {
+            **BASE_YDL_OPTS,
+            "skip_download": True,
+            "extract_flat": True,
+            "noplaylist": False,
+        }
+        
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+        
+        items = []
+        if info.get("_type") == "playlist" and info.get("entries"):
+            for idx, entry in enumerate(info["entries"], start=1):
+                if not entry:
+                    continue
+                items.append({
+                    "index": idx,
+                    "id": entry.get("id"),
+                    "title": entry.get("title"),
+                    "uploader": entry.get("uploader"),
+                    "duration": entry.get("duration"),
+                    "thumbnail": entry.get("thumbnail"),
+                    "webpage_url": entry.get("url") or f"https://www.youtube.com/watch?v={entry.get('id')}",
+                })
+        return items
+    
+    return await asyncio.to_thread(_extract)

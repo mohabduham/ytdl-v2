@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 import os
 import logging
 
-from routers import video, download
+from routers import video, download, search, playlist
 from core.config import settings
 from core.cleanup import start_cleanup_scheduler
 
@@ -65,6 +65,8 @@ app.add_middleware(
 # Include routers
 app.include_router(video.router, prefix="/api/video", tags=["video"])
 app.include_router(download.router, prefix="/api/download", tags=["download"])
+app.include_router(search.router, prefix="/api/search", tags=["search"])
+app.include_router(playlist.router, prefix="/api/playlists", tags=["playlists"])
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Frontend Serving
