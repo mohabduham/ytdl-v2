@@ -36,6 +36,7 @@ class DownloadRequest(BaseModel):
     merge_audio: bool = True                # auto-merge best audio if video-only
     # playlist: download only this index (1-based); None = single video
     playlist_index: Optional[int] = None
+    folder: Optional[str] = None            # subfolder within DOWNLOAD_DIR
 
 
 class DownloadStatus(BaseModel):
