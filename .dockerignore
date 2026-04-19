@@ -1,0 +1,15 @@
+.git
+.gitignore
+.vscode
+.idea
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.env
+.env.local
+venv/
+env/
+node_modules/
+.DS_Store
+Thumbs.db

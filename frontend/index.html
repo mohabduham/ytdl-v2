@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en" class="bg-[#080808]">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ytdl</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, body { font-family: 'IBM Plex Sans', sans-serif; }
+    .mono { font-family: 'IBM Plex Mono', monospace; }
+
+    .scanline {
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px,
+        rgba(0,255,128,0.012) 2px, rgba(0,255,128,0.012) 4px);
+      pointer-events: none;
+    }
+
+    input:focus, textarea:focus { outline: none; }
+
+    .format-card { transition: border-color 0.12s, background 0.12s; }
+    .format-card:hover  { border-color: #00ff80; background: rgba(0,255,128,0.04); }
+    .format-card.active { border-color: #00ff80; background: rgba(0,255,128,0.09); }
+
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    .blink-cursor::after { content: '▋'; animation: blink 1s step-start infinite; color: #00ff80; }
+
+    .progress-bar { transition: width 0.35s ease; }
+
+    .fade-in { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from{opacity:0;transform:translateY(5px)} to{opacity:1;transform:none} }
+
+    .queue-item { transition: opacity 0.2s; }
+    .queue-item.removing { opacity: 0; }
+
+    /* status dot */
+    .dot { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+    .dot-queued      { background:#555; }
+    .dot-downloading { background:#00ff80; box-shadow:0 0 6px #00ff8088; animation: pulse 1.2s ease-in-out infinite; }
+    .dot-done        { background:#00ff80; }
+    .dot-error       { background:#f87171; }
+    .dot-cancelled   { background:#444; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    ::-webkit-scrollbar { width: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #1e1e1e; border-radius: 2px; }
+
+    .tab-btn { transition: color 0.15s, border-color 0.15s; }
+    .tab-btn.active { color: #00ff80; border-bottom: 1px solid #00ff80; }
+    .tab-btn:not(.active) { color: #444; border-bottom: 1px solid transparent; }
+  </style>
+</head>
+<body class="bg-[#080808] text-[#b8b8b8] min-h-screen overflow-x-hidden">
+
+  <!-- scanline -->
+  <div class="scanline fixed inset-0 z-50 pointer-events-none"></div>
+
+  <!-- header -->
+  <header class="border-b border-[#161616] px-6 py-4 flex items-center justify-between sticky top-0 bg-[#080808] z-40">
+    <span class="mono text-[#00ff80] font-semibold tracking-widest text-sm">YTDL<span class="blink-cursor"></span></span>
+    <div class="flex items-center gap-4">
+      <span id="activeCount" class="hidden mono text-xs text-[#555]"></span>
+      <span class="mono text-xs text-[#333]">yt-dlp</span>
+    </div>
+  </header>
+
+  <div class="max-w-2xl mx-auto px-4 py-10 space-y-8">
+
+    <!-- tabs -->
+    <div class="flex gap-6 border-b border-[#161616] pb-0">
+      <button class="tab-btn active mono text-xs tracking-widest uppercase pb-3 px-1" data-tab="download" onclick="switchTab('download', this)">Download</button>
+      <button class="tab-btn mono text-xs tracking-widest uppercase pb-3 px-1" data-tab="queue" onclick="switchTab('queue', this)">
+        Queue <span id="queueBadge" class="hidden bg-[#1a1a1a] text-[#555] mono text-xs px-1.5 py-0.5 rounded ml-1"></span>
+      </button>
+    </div>
+
+    <!-- ════════════════ DOWNLOAD TAB ════════════════ -->
+    <div id="tab-download" class="space-y-7">
+
+      <!-- URL input -->
+      <section class="space-y-2">
+        <label class="mono text-xs text-[#444] tracking-widest uppercase">Video / Playlist URL</label>
+        <div class="flex gap-2">
+          <div class="relative flex-1">
+            <input id="urlInput" type="text"
+              placeholder="https://youtube.com/watch?v=..."
+              class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors pr-10" />
+            <button id="pasteBtn" onclick="pasteClipboard()" title="Paste from clipboard"
+              class="absolute right-3 top-1/2 -translate-y-1/2 text-[#333] hover:text-[#00ff80] transition-colors mono text-xs">⎘</button>
+          </div>
+          <button id="fetchBtn" onclick="fetchInfo()"
+            class="bg-[#00ff80] hover:bg-[#00e070] active:bg-[#00c060] text-black font-semibold mono text-sm px-5 py-3 rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+            FETCH
+          </button>
+        </div>
+        <div id="urlError" class="hidden mono text-xs text-red-400 pt-1"></div>
+      </section>
+
+      <!-- video meta -->
+      <section id="videoMeta" class="hidden fade-in">
+        <div class="flex gap-4 items-start bg-[#0f0f0f] border border-[#1a1a1a] rounded p-4">
+          <img id="thumb" src="" alt="" class="w-24 h-auto rounded object-cover flex-shrink-0 bg-[#1a1a1a]" />
+          <div class="space-y-1.5 min-w-0">
+            <p id="videoTitle" class="text-[#e8e8e8] font-medium text-sm leading-snug"></p>
+            <p id="videoUploader" class="mono text-xs text-[#4a4a4a]"></p>
+            <p id="videoDuration" class="mono text-xs text-[#383838]"></p>
+            <p id="playlistBadge" class="hidden mono text-xs text-[#00ff80]/60"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- quick presets -->
+      <section id="presetsSection" class="hidden fade-in space-y-2">
+        <label class="mono text-xs text-[#444] tracking-widest uppercase">Quick Preset</label>
+        <div class="flex gap-2 flex-wrap">
+          <button onclick="applyPreset('best')"    class="preset-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Best quality</button>
+          <button onclick="applyPreset('1080')"    class="preset-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">1080p</button>
+          <button onclick="applyPreset('720')"     class="preset-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">720p</button>
+          <button onclick="applyPreset('480')"     class="preset-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">480p</button>
+          <button onclick="applyPreset('audio')"   class="preset-btn mono text-xs border border-[#1e1e1e] rounded px-3 py-1.5 hover:border-[#00ff80] hover:text-[#00ff80] transition-colors">Audio only</button>
+        </div>
+      </section>
+
+      <!-- format grid -->
+      <section id="formatsSection" class="hidden fade-in space-y-3">
+        <div class="flex items-center justify-between">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Format</label>
+          <span id="formatCount" class="mono text-xs text-[#2e2e2e]"></span>
+        </div>
+        <div id="formatGrid" class="space-y-1.5 max-h-72 overflow-y-auto pr-1"></div>
+
+        <div class="flex items-center gap-3 pt-1">
+          <input type="checkbox" id="mergeAudio" checked class="accent-[#00ff80] w-4 h-4 flex-shrink-0" />
+          <label for="mergeAudio" class="mono text-xs text-[#444]">Auto-merge best audio (stream copy · no re-encode)</label>
+        </div>
+
+        <button id="downloadBtn" onclick="startDownload()" disabled
+          class="w-full bg-[#0f0f0f] border border-[#00ff80] text-[#00ff80] hover:bg-[#00ff80] hover:text-black font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#00ff80]">
+          START DOWNLOAD
+        </button>
+      </section>
+
+      <!-- active download progress (current session) -->
+      <section id="progressSection" class="hidden fade-in space-y-2.5">
+        <div class="flex items-center justify-between mono text-xs">
+          <span id="progressStatus" class="text-[#444] uppercase tracking-widest">Queued</span>
+          <div class="flex items-center gap-3">
+            <span id="progressPct" class="text-[#00ff80]">0%</span>
+            <button id="cancelBtn" onclick="cancelCurrent()" class="text-[#333] hover:text-red-400 transition-colors">✕ cancel</button>
+          </div>
+        </div>
+        <div class="w-full bg-[#151515] rounded-full h-px">
+          <div id="progressBar" class="progress-bar bg-[#00ff80] h-px rounded-full" style="width:0%"></div>
+        </div>
+        <div class="flex justify-between mono text-xs text-[#383838]">
+          <span id="progressSpeed"></span>
+          <span id="progressEta"></span>
+        </div>
+      </section>
+
+      <!-- done card -->
+      <section id="doneSection" class="hidden fade-in">
+        <div class="bg-[#0b1510] border border-[#00ff80]/20 rounded p-4 flex items-center justify-between gap-4">
+          <div class="space-y-1 min-w-0">
+            <p class="mono text-xs text-[#00ff80] tracking-widest">COMPLETE</p>
+            <p id="doneFilename" class="mono text-xs text-[#3a3a3a] truncate"></p>
+            <p id="doneSize"     class="mono text-xs text-[#2e2e2e]"></p>
+          </div>
+          <a id="downloadLink" href="#"
+            class="flex-shrink-0 bg-[#00ff80] hover:bg-[#00e070] text-black font-semibold mono text-xs px-4 py-2 rounded transition-colors">
+            SAVE FILE
+          </a>
+        </div>
+      </section>
+
+      <!-- error card -->
+      <section id="errorSection" class="hidden fade-in">
+        <div class="bg-[#120a0a] border border-red-900/40 rounded p-4">
+          <p class="mono text-xs text-red-500/80 font-medium mb-1">ERROR</p>
+          <p id="errorMsg" class="mono text-xs text-red-400/70 break-words"></p>
+          <button onclick="resetForm()" class="mt-3 mono text-xs text-[#333] hover:text-[#00ff80] transition-colors">↩ try again</button>
+        </div>
+      </section>
+
+    </div><!-- /tab-download -->
+
+    <!-- ════════════════ QUEUE TAB ════════════════ -->
+    <div id="tab-queue" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <span class="mono text-xs text-[#444] tracking-widest uppercase">All tasks</span>
+        <button onclick="clearCompleted()" class="mono text-xs text-[#333] hover:text-[#00ff80] transition-colors">clear finished</button>
+      </div>
+      <div id="queueList" class="space-y-2"></div>
+      <p id="queueEmpty" class="hidden mono text-xs text-[#2a2a2a] text-center py-8">No tasks yet.</p>
+    </div>
+
+  </div><!-- /container -->
+
+  <script>
+  const API = '';
+  let selectedFormatId = null;
+  let currentTaskId    = null;
+  let currentUrl       = null;
+  let currentSSE       = null;
+  let allFormats       = [];
+  let queuePollTimer   = null;
+
+  // ── helpers ──────────────────────────────────────────────────────────────
+
+  const $  = id => document.getElementById(id);
+  const show = id => $(id).classList.remove('hidden');
+  const hide = id => $(id).classList.add('hidden');
+
+  function fmtDuration(s) {
+    if (!s) return '';
+    const h = Math.floor(s/3600), m = Math.floor((s%3600)/60), sec = s%60;
+    return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
+  }
+  const pad = n => String(n).padStart(2,'0');
+
+  function fmtSize(bytes) {
+    if (!bytes) return '';
+    if (bytes > 1e9) return `${(bytes/1e9).toFixed(2)} GB`;
+    if (bytes > 1e6) return `${(bytes/1e6).toFixed(1)} MB`;
+    return `${(bytes/1e3).toFixed(0)} KB`;
+  }
+
+  // ── tabs ─────────────────────────────────────────────────────────────────
+
+  function switchTab(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    ['download','queue'].forEach(t => $(f'tab-{t}') && $(('tab-'+t)).classList.toggle('hidden', t !== name));
+    if (name === 'queue') refreshQueue();
+  }
+
+  // ── clipboard ────────────────────────────────────────────────────────────
+
+  async function pasteClipboard() {
+    try {
+      const text = await navigator.clipboard.readText();
+      $('urlInput').value = text.trim();
+      if (text.trim().startsWith('http')) fetchInfo();
+    } catch { $('urlInput').focus(); }
+  }
+
+  // auto-detect paste
+  $('urlInput').addEventListener('paste', e => {
+    setTimeout(() => {
+      const v = $('urlInput').value.trim();
+      if (v.startsWith('http')) fetchInfo();
+    }, 50);
+  });
+
+  $('urlInput').addEventListener('keydown', e => { if (e.key === 'Enter') fetchInfo(); });
+
+  // ── fetch video info ──────────────────────────────────────────────────────
+
+  async function fetchInfo() {
+    const url = $('urlInput').value.trim();
+    if (!url) { showUrlError('Please enter a URL.'); return; }
+    clearUrlError();
+    $('fetchBtn').disabled = true;
+    $('fetchBtn').textContent = '...';
+    ['videoMeta','presetsSection','formatsSection','progressSection','doneSection','errorSection']
+      .forEach(hide);
+    selectedFormatId = null;
+    allFormats = [];
+    currentUrl = url;
+
+    try {
+      const res  = await fetch(`${API}/api/video/info?url=${encodeURIComponent(url)}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to fetch info');
+
+      $('thumb').src         = data.thumbnail || '';
+      $('videoTitle').textContent    = data.title;
+      $('videoUploader').textContent = data.uploader || '';
+      $('videoDuration').textContent = fmtDuration(data.duration);
+      show('videoMeta');
+
+      if (data.is_playlist) {
+        $('playlistBadge').textContent = `Playlist · ${data.playlist_count ?? '?'} videos`;
+        show('playlistBadge');
+      } else {
+        hide('playlistBadge');
+      }
+
+      allFormats = data.formats;
+      renderFormats(data.formats);
+      show('presetsSection');
+      show('formatsSection');
+    } catch (e) {
+      showUrlError(e.message);
+    } finally {
+      $('fetchBtn').disabled = false;
+      $('fetchBtn').textContent = 'FETCH';
+    }
+  }
+
+  function renderFormats(formats) {
+    const grid = $('formatGrid');
+    grid.innerHTML = '';
+    selectedFormatId = null;
+    $('downloadBtn').disabled = true;
+    $('formatCount').textContent = `${formats.length} formats`;
+
+    formats.forEach(fmt => {
+      const size  = fmtSize(fmt.filesize || fmt.filesize_approx);
+      const hasV  = fmt.has_video, hasA = fmt.has_audio;
+      const icon  = hasV && hasA ? '▶+♪' : hasV ? '▶' : '♪';
+      const sub   = [
+        fmt.ext?.toUpperCase(),
+        fmt.fps ? `${Math.round(fmt.fps)}fps` : '',
+        fmt.resolution || '',
+        fmt.tbr ? `${Math.round(fmt.tbr)}kbps` : '',
+      ].filter(Boolean).join(' · ');
+
+      const card = document.createElement('div');
+      card.className = 'format-card border border-[#181818] rounded px-3.5 py-2.5 cursor-pointer flex items-center justify-between gap-3';
+      card.dataset.id = fmt.format_id;
+      card.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0">
+          <span class="mono text-xs text-[#2e2e2e] w-8 flex-shrink-0">${icon}</span>
+          <div class="min-w-0">
+            <p class="mono text-sm text-[#d8d8d8] font-medium">${escHtml(fmt.quality_label)}</p>
+            <p class="mono text-xs text-[#383838] truncate">${escHtml(sub)}</p>
+          </div>
+        </div>
+        <span class="mono text-xs text-[#3a3a3a] flex-shrink-0">${size}</span>`;
+      card.addEventListener('click', () => selectFormat(card, fmt.format_id));
+      grid.appendChild(card);
+    });
+  }
+
+  function selectFormat(card, id) {
+    document.querySelectorAll('.format-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+    selectedFormatId = id;
+    $('downloadBtn').disabled = false;
+    // Update preset highlights
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('border-[#00ff80]','text-[#00ff80]'));
+  }
+
+  // ── presets ───────────────────────────────────────────────────────────────
+
+  function applyPreset(preset) {
+    if (!allFormats.length) return;
+    let target = null;
+    if (preset === 'best') {
+      target = allFormats.find(f => f.has_video && f.has_audio) || allFormats[0];
+    } else if (preset === 'audio') {
+      target = allFormats.find(f => !f.has_video && f.has_audio);
+    } else {
+      const h = parseInt(preset);
+      target = allFormats.find(f => f.has_video && f.resolution?.includes(`x${h}`));
+      if (!target) target = allFormats.find(f => f.has_video);
+    }
+    if (!target) return;
+    const card = $('formatGrid').querySelector(`[data-id="${target.format_id}"]`);
+    if (card) { card.scrollIntoView({block:'nearest'}); selectFormat(card, target.format_id); }
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      const match = b.textContent.trim().toLowerCase().startsWith(preset === 'audio' ? 'audio' : preset === 'best' ? 'best' : preset + '0');
+      b.classList.toggle('border-[#00ff80]', match);
+      b.classList.toggle('text-[#00ff80]', match);
+    });
+  }
+
+  // ── start download ────────────────────────────────────────────────────────
+
+  async function startDownload() {
+    if (!selectedFormatId) return;
+    const mergeAudio = $('mergeAudio').checked;
+
+    $('downloadBtn').disabled = true;
+    ['doneSection','errorSection'].forEach(hide);
+    show('progressSection');
+    updateProgress({ status:'queued', progress:0 });
+
+    try {
+      const res  = await fetch(`${API}/api/download/start`, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ url: currentUrl, format_id: selectedFormatId, merge_audio: mergeAudio }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to start');
+      currentTaskId = data.task_id;
+      updateQueueBadge();
+      connectSSE(currentTaskId);
+    } catch(e) {
+      showAppError(e.message);
+    }
+  }
+
+  // ── SSE ───────────────────────────────────────────────────────────────────
+
+  function connectSSE(taskId) {
+    if (currentSSE) currentSSE.close();
+    currentSSE = new EventSource(`${API}/api/download/events/${taskId}`);
+    currentSSE.onmessage = e => {
+      try {
+        const data = JSON.parse(e.data);
+        updateProgress(data);
+        if (data.status === 'done')      { currentSSE.close(); onDone(data); updateQueueBadge(); }
+        if (data.status === 'error')     { currentSSE.close(); showAppError(data.error || 'Unknown error'); updateQueueBadge(); }
+        if (data.status === 'cancelled') { currentSSE.close(); showCancelled(); updateQueueBadge(); }
+      } catch {}
+    };
+    currentSSE.onerror = () => {
+      currentSSE.close();
+      // Fallback to polling
+      fallbackPoll(taskId);
+    };
+  }
+
+  function fallbackPoll(taskId) {
+    const t = setInterval(async () => {
+      try {
+        const res  = await fetch(`${API}/api/download/status/${taskId}`);
+        const data = await res.json();
+        updateProgress(data);
+        if (['done','error','cancelled'].includes(data.status)) {
+          clearInterval(t);
+          if (data.status === 'done')      onDone(data);
+          if (data.status === 'error')     showAppError(data.error);
+          if (data.status === 'cancelled') showCancelled();
+          updateQueueBadge();
+        }
+      } catch { clearInterval(t); }
+    }, 700);
+  }
+
+  // ── cancel ────────────────────────────────────────────────────────────────
+
+  async function cancelCurrent() {
+    if (!currentTaskId) return;
+    await fetch(`${API}/api/download/cancel/${currentTaskId}`, { method:'DELETE' });
+  }
+
+  function showCancelled() {
+    hide('progressSection');
+    $('downloadBtn').disabled = false;
+  }
+
+  // ── progress UI ───────────────────────────────────────────────────────────
+
+  function updateProgress(d) {
+    const labels = {queued:'Queued', downloading:'Downloading', done:'Complete', error:'Error', cancelled:'Cancelled'};
+    $('progressStatus').textContent = labels[d.status] || d.status;
+    $('progressPct').textContent    = `${d.progress || 0}%`;
+    $('progressBar').style.width    = `${d.progress || 0}%`;
+    $('progressSpeed').textContent  = d.speed || '';
+    $('progressEta').textContent    = d.eta ? `ETA ${d.eta}` : '';
+    const hideCancelBtn = ['done','error','cancelled'].includes(d.status);
+    $('cancelBtn').style.display = hideCancelBtn ? 'none' : '';
+  }
+
+  function onDone(data) {
+    hide('progressSection');
+    $('doneFilename').textContent = data.filename || '';
+    $('doneSize').textContent     = fmtSize(data.filesize_bytes);
+    $('downloadLink').href        = `${API}/api/download/file/${currentTaskId}`;
+    show('doneSection');
+    $('downloadBtn').disabled = false;
+  }
+
+  function showAppError(msg) {
+    hide('progressSection');
+    $('errorMsg').textContent = msg;
+    show('errorSection');
+    $('downloadBtn').disabled = false;
+  }
+
+  function resetForm() {
+    hide('errorSection');
+    $('downloadBtn').disabled = !selectedFormatId;
+  }
+
+  // ── queue tab ─────────────────────────────────────────────────────────────
+
+  async function refreshQueue() {
+    try {
+      const res   = await fetch(`${API}/api/download/queue`);
+      const tasks = await res.json();
+      renderQueue(tasks);
+    } catch {}
+  }
+
+  function renderQueue(tasks) {
+    const list = $('queueList');
+    list.innerHTML = '';
+    if (!tasks.length) { show('queueEmpty'); return; }
+    hide('queueEmpty');
+    tasks.forEach(t => {
+      const dotClass  = `dot dot-${t.status}`;
+      const sizeLabel = fmtSize(t.filesize_bytes);
+      const canCancel = ['queued','downloading'].includes(t.status);
+      const canSave   = t.status === 'done';
+
+      const item = document.createElement('div');
+      item.className = 'queue-item bg-[#0d0d0d] border border-[#181818] rounded px-3.5 py-3 flex items-center gap-3';
+      item.dataset.taskId = t.task_id;
+      item.innerHTML = `
+        <div class="${dotClass}"></div>
+        ${t.thumbnail ? `<img src="${escHtml(t.thumbnail)}" class="w-10 h-7 object-cover rounded flex-shrink-0 bg-[#1a1a1a]" />` : ''}
+        <div class="flex-1 min-w-0 space-y-0.5">
+          <p class="mono text-xs text-[#ccc] truncate">${escHtml(t.title || t.task_id)}</p>
+          <div class="flex items-center gap-2">
+            <span class="mono text-xs text-[#2e2e2e] capitalize">${t.status}</span>
+            ${t.status === 'downloading' ? `<span class="mono text-xs text-[#00ff80]/70">${t.progress}%</span>` : ''}
+            ${sizeLabel ? `<span class="mono text-xs text-[#2a2a2a]">${sizeLabel}</span>` : ''}
+            ${t.error ? `<span class="mono text-xs text-red-500/60 truncate max-w-[180px]" title="${escHtml(t.error)}">${escHtml(t.error)}</span>` : ''}
+          </div>
+          ${t.status === 'downloading' ? `
+            <div class="w-full bg-[#151515] h-px rounded mt-1">
+              <div class="progress-bar bg-[#00ff80] h-px rounded" style="width:${t.progress}%"></div>
+            </div>` : ''}
+        </div>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          ${canSave ? `<a href="${API}/api/download/file/${t.task_id}" class="mono text-xs text-[#00ff80] hover:underline">save</a>` : ''}
+          ${canCancel ? `<button onclick="cancelTask('${t.task_id}')" class="mono text-xs text-[#2a2a2a] hover:text-red-400 transition-colors">✕</button>` : ''}
+        </div>`;
+      list.appendChild(item);
+    });
+  }
+
+  async function cancelTask(taskId) {
+    await fetch(`${API}/api/download/cancel/${taskId}`, { method:'DELETE' });
+    await refreshQueue();
+    updateQueueBadge();
+  }
+
+  async function clearCompleted() {
+    await fetch(`${API}/api/download/queue/clear`, { method:'DELETE' });
+    await refreshQueue();
+    updateQueueBadge();
+  }
+
+  async function updateQueueBadge() {
+    try {
+      const res   = await fetch(`${API}/api/download/queue`);
+      const tasks = await res.json();
+      const active = tasks.filter(t => ['queued','downloading'].includes(t.status)).length;
+      const badge  = $('queueBadge');
+      const counter = $('activeCount');
+      if (tasks.length) {
+        badge.textContent = tasks.length;
+        show('queueBadge');
+      } else {
+        hide('queueBadge');
+      }
+      if (active) {
+        counter.textContent = `${active} active`;
+        show('activeCount');
+      } else {
+        hide('activeCount');
+      }
+    } catch {}
+  }
+
+  // Auto-refresh queue every 2s when on queue tab
+  setInterval(() => {
+    if (!$('tab-queue').classList.contains('hidden')) refreshQueue();
+    updateQueueBadge();
+  }, 2000);
+
+  // ── misc ─────────────────────────────────────────────────────────────────
+
+  function showUrlError(msg) { $('urlError').textContent = msg; show('urlError'); }
+  function clearUrlError()    { hide('urlError'); }
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  // Fix tab switching function (template literal bug workaround)
+  window.switchTab = function(name, btn) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-download').classList.toggle('hidden', name !== 'download');
+    document.getElementById('tab-queue').classList.toggle('hidden', name !== 'queue');
+    if (name === 'queue') refreshQueue();
+  };
+  </script>
+</body>
+</html>

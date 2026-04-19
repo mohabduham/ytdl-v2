@@ -1,0 +1,18 @@
+version: "3.9"
+
+services:
+  ytdl:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./frontend:/app/frontend:ro
+      - ytdl_downloads:/tmp/ytdl_downloads
+    environment:
+      - DOWNLOAD_DIR=/tmp/ytdl_downloads
+      - MAX_CONCURRENT_DOWNLOADS=3
+      - CONCURRENT_FRAGMENT_DOWNLOADS=16
+    restart: unless-stopped
+
+volumes:
+  ytdl_downloads:
