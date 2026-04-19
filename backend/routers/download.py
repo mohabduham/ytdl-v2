@@ -18,6 +18,7 @@ async def start_download(req: DownloadRequest):
         format_id=req.format_id,
         merge_audio=req.merge_audio,
         playlist_index=req.playlist_index,
+        folder=req.folder,
     )
     return ytdlp_service.get_task(task_id)
 

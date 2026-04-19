@@ -135,6 +135,13 @@
           <label for="mergeAudio" class="mono text-xs text-[#444]">Auto-merge best audio (stream copy · no re-encode)</label>
         </div>
 
+        <div class="space-y-2">
+          <label class="mono text-xs text-[#444] tracking-widest uppercase">Download Folder (optional)</label>
+          <input id="folderInput" type="text"
+            placeholder="e.g. videos, music"
+            class="w-full bg-[#0f0f0f] border border-[#1e1e1e] rounded px-4 py-3 mono text-sm text-[#eee] placeholder-[#2a2a2a] focus:border-[#00ff80] transition-colors" />
+        </div>
+
         <button id="downloadBtn" onclick="startDownload()" disabled
           class="w-full bg-[#0f0f0f] border border-[#00ff80] text-[#00ff80] hover:bg-[#00ff80] hover:text-black font-semibold mono text-sm py-3 rounded transition-colors disabled:opacity-25 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-[#00ff80]">
           START DOWNLOAD
@@ -198,7 +205,7 @@
   </div><!-- /container -->
 
   <script>
-  const API = '';
+  const API = 'http://localhost:8000';
   let selectedFormatId = null;
   let currentTaskId    = null;
   let currentUrl       = null;
@@ -231,7 +238,7 @@
   function switchTab(name, btn) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
-    ['download','queue'].forEach(t => $(f'tab-{t}') && $(('tab-'+t)).classList.toggle('hidden', t !== name));
+    ['download','queue'].forEach(t => $('tab-'+t) && $('tab-'+t).classList.toggle('hidden', t !== name));
     if (name === 'queue') refreshQueue();
   }
 
@@ -268,6 +275,7 @@
     selectedFormatId = null;
     allFormats = [];
     currentUrl = url;
+    $('folderInput').value = '';
 
     try {
       const res  = await fetch(`${API}/api/video/info?url=${encodeURIComponent(url)}`);
@@ -372,6 +380,7 @@
   async function startDownload() {
     if (!selectedFormatId) return;
     const mergeAudio = $('mergeAudio').checked;
+    const folder = $('folderInput').value.trim() || null;
 
     $('downloadBtn').disabled = true;
     ['doneSection','errorSection'].forEach(hide);
@@ -382,7 +391,7 @@
       const res  = await fetch(`${API}/api/download/start`, {
         method: 'POST',
         headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ url: currentUrl, format_id: selectedFormatId, merge_audio: mergeAudio }),
+        body: JSON.stringify({ url: currentUrl, format_id: selectedFormatId, merge_audio: mergeAudio, folder: folder }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to start');

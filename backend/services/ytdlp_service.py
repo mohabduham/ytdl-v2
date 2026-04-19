@@ -190,11 +190,12 @@ async def start_download(
     title: str = "",
     thumbnail: str = "",
     playlist_index: Optional[int] = None,
+    folder: Optional[str] = None,
 ):
     if title and _tasks.get(task_id):
         _tasks[task_id].title = title
         _tasks[task_id].thumbnail = thumbnail or None
-    asyncio.create_task(_download_worker(task_id, url, format_id, merge_audio, playlist_index))
+    asyncio.create_task(_download_worker(task_id, url, format_id, merge_audio, playlist_index, folder))
 
 
 async def _download_worker(
@@ -203,6 +204,7 @@ async def _download_worker(
     format_id: str,
     merge_audio: bool,
     playlist_index: Optional[int],
+    folder: Optional[str],
 ):
     task = _tasks[task_id]
     cancel = _cancel_flags[task_id]
@@ -214,7 +216,14 @@ async def _download_worker(
             return
 
         task.status = "downloading"
-        output_path = os.path.join(settings.DOWNLOAD_DIR, f"{task_id}.%(ext)s")
+        # Sanitize folder name
+        if folder:
+            folder = os.path.basename(folder).strip()
+            if not folder:
+                folder = None
+        download_dir = os.path.join(settings.DOWNLOAD_DIR, folder) if folder else settings.DOWNLOAD_DIR
+        os.makedirs(download_dir, exist_ok=True)
+        output_path = os.path.join(download_dir, f"{task_id}.%(ext)s")
         fmt_str = f"{format_id}+bestaudio[ext=m4a]/bestaudio/{format_id}" if merge_audio else format_id
 
         def _progress_hook(d: dict):
@@ -229,7 +238,7 @@ async def _download_worker(
             elif d["status"] == "finished":
                 task.progress = 100.0
                 task.filename = os.path.basename(d["filename"])
-                fpath = os.path.join(settings.DOWNLOAD_DIR, task.filename)
+                fpath = os.path.join(download_dir, task.filename)
                 task.filesize_bytes = os.path.getsize(fpath) if os.path.exists(fpath) else None
 
         opts: dict = {
@@ -262,10 +271,10 @@ async def _download_worker(
                 task.status = "cancelled"
                 return
             if not task.filename:
-                for f in os.listdir(settings.DOWNLOAD_DIR):
+                for f in os.listdir(download_dir):
                     if f.startswith(task_id):
                         task.filename = f
-                        fpath = os.path.join(settings.DOWNLOAD_DIR, f)
+                        fpath = os.path.join(download_dir, f)
                         task.filesize_bytes = os.path.getsize(fpath)
                         break
             task.status = "done"
